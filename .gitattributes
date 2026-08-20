@@ -1,0 +1,8 @@
+# Normalise line endings: the repo stores LF, so Docker builds on Linux and
+# shell scripts behave identically regardless of the host OS.
+* text=auto eol=lf
+
+# Binary assets
+*.png binary
+*.svg text eol=lf
+*.pdf binary
