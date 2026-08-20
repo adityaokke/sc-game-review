@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { NotFoundError, ValidationError } from '../../src/domain/errors.js';
 import type { Game } from '../../src/domain/game.js';
+import { noopPublisher, type ReviewPublisher } from '../../src/events/review-publisher.js';
+import type { Review } from '../../src/domain/review.js';
 import { InMemoryGameRepository } from '../../src/repositories/in-memory-game.repository.js';
 import { InMemoryReviewRepository } from '../../src/repositories/in-memory-review.repository.js';
 import { ReviewService } from '../../src/services/review.service.js';
@@ -16,13 +18,22 @@ const game: Game = {
 const submittedAt = new Date('2026-06-20T12:00:00.000Z');
 const validInput = { reviewerName: 'Ari', rating: 5, text: 'Superb.' };
 
+/** Records what the service announced, so publishing can be asserted on. */
+function recordingPublisher(): ReviewPublisher & { published: Review[] } {
+  const published: Review[] = [];
+
+  return { published, publish: (review) => void published.push(review) };
+}
+
 describe('ReviewService.addReview', () => {
   let reviews: InMemoryReviewRepository;
+  let publisher: ReturnType<typeof recordingPublisher>;
   let service: ReviewService;
 
   beforeEach(() => {
     reviews = new InMemoryReviewRepository();
-    service = new ReviewService(new InMemoryGameRepository([game]), reviews, {
+    publisher = recordingPublisher();
+    service = new ReviewService(new InMemoryGameRepository([game]), reviews, publisher, {
       now: () => submittedAt,
       generateId: () => 'generated-id',
     });
@@ -101,7 +112,7 @@ describe('ReviewService.addReview', () => {
 
   it('keeps reviews from different games apart', async () => {
     const twoGames = new InMemoryGameRepository([game, { ...game, id: 'other-game' }]);
-    const isolated = new ReviewService(twoGames, reviews);
+    const isolated = new ReviewService(twoGames, reviews, noopPublisher);
 
     await isolated.addReview(game.id, validInput);
 
@@ -110,11 +121,48 @@ describe('ReviewService.addReview', () => {
   });
 
   it('generates a distinct id for each review by default', async () => {
-    const withRealIds = new ReviewService(new InMemoryGameRepository([game]), reviews);
+    const withRealIds = new ReviewService(
+      new InMemoryGameRepository([game]),
+      reviews,
+      noopPublisher,
+    );
 
     const first = await withRealIds.addReview(game.id, validInput);
     const second = await withRealIds.addReview(game.id, validInput);
 
     expect(first.id).not.toBe(second.id);
+  });
+
+  describe('publishing', () => {
+    it('announces the stored review so subscribers can be told', async () => {
+      const created = await service.addReview(game.id, validInput);
+
+      expect(publisher.published).toEqual([created]);
+    });
+
+    it('announces nothing when validation fails', async () => {
+      await expect(service.addReview(game.id, { ...validInput, rating: 9 })).rejects.toThrow();
+
+      expect(publisher.published).toEqual([]);
+    });
+
+    it('announces nothing when the game does not exist', async () => {
+      await expect(service.addReview('no-such-game', validInput)).rejects.toThrow();
+
+      expect(publisher.published).toEqual([]);
+    });
+
+    it('announces only after the review is retrievable', async () => {
+      const seen: number[] = [];
+      const checking: ReviewPublisher = {
+        publish: () => void reviews.findByGameId(game.id).then((r) => seen.push(r.length)),
+      };
+      const withCheck = new ReviewService(new InMemoryGameRepository([game]), reviews, checking);
+
+      await withCheck.addReview(game.id, validInput);
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(seen).toEqual([1]);
+    });
   });
 });

@@ -31,15 +31,26 @@ export class GameService {
 
   /** @throws NotFoundError when no game has that id. */
   async getGameDetail(id: string): Promise<GameDetail> {
+    const game = await this.requireGame(id);
+    const reviews = await this.reviews.findByGameId(id);
+
+    return { ...summarise(game, reviews), reviews };
+  }
+
+  /**
+   * Looks a game up, failing if it is not there. Callers that only need to know
+   * a game exists use this instead of loading its reviews.
+   *
+   * @throws NotFoundError when no game has that id.
+   */
+  async requireGame(id: string): Promise<Game> {
     const game = await this.games.findById(id);
 
     if (!game) {
       throw new NotFoundError('Game', id);
     }
 
-    const reviews = await this.reviews.findByGameId(id);
-
-    return { ...summarise(game, reviews), reviews };
+    return game;
   }
 }
 
