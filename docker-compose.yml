@@ -1,0 +1,30 @@
+# Brings the whole application up with: docker compose up --build
+#
+# Both services publish on the host because the browser, not the frontend
+# container, is what calls the API.
+
+services:
+  backend:
+    build: ./backend
+    ports:
+      - '3000:3000'
+    environment:
+      PORT: '3000'
+      # Where the browser loads the frontend from, which is the origin the API
+      # has to accept requests from.
+      CORS_ORIGIN: http://localhost:8080
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Baked into the bundle at build time; this is the address the browser
+        # uses, not one internal to the compose network.
+        VITE_API_URL: http://localhost:3000
+    ports:
+      - '8080:80'
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
