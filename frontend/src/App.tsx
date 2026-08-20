@@ -1,11 +1,17 @@
-/**
- * Application shell. Routing and the games/reviews screens land here in Phase 4.
- */
+import { Route, Routes } from 'react-router-dom';
+import { GameDetailPage } from './pages/GameDetailPage';
+import { GamesPage } from './pages/GamesPage';
+
 export default function App() {
   return (
-    <main className="mx-auto max-w-3xl p-8">
-      <h1 className="text-2xl font-semibold">Game Review</h1>
-      <p className="mt-2 text-gray-600">Frontend scaffold ready.</p>
-    </main>
+    <div className="min-h-screen bg-slate-50">
+      <main className="mx-auto max-w-4xl px-4 py-10">
+        <Routes>
+          <Route path="/" element={<GamesPage />} />
+          <Route path="/games/:gameId" element={<GameDetailPage />} />
+          <Route path="*" element={<p className="text-slate-600">That page does not exist.</p>} />
+        </Routes>
+      </main>
+    </div>
   );
 }
